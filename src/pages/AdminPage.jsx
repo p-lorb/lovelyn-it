@@ -10,10 +10,30 @@ import {
   getEffectiveInventoryStatus,
   inventoryCanBePublished,
 } from '../lib/inventory'
-import { getProductImageUrl } from '../lib/productImages'
+import {
+  ADMIN_SORT_OPTIONS,
+  LOW_STOCK_FILTER,
+  getReservationSummary,
+  getStockValue,
+  isLowStock,
+  sortAdminProducts,
+} from '../lib/adminInventory'
+import {
+  formatPeso,
+  getManilaMonthLabel,
+  getManilaMonthStart,
+  summarizeSales,
+} from '../lib/sales'
+import AdminProductRow from '../components/AdminProductRow'
 import CategoryManager from '../components/CategoryManager'
 import RecordSaleDialog from '../components/RecordSaleDialog'
 import ReservationDialog from '../components/ReservationDialog'
+
+const PRODUCTS_PAGE_SIZE = 24
+
+function isBlank(value) {
+  return value === '' || value === null || value === undefined
+}
 
 function AdminPage() {
   const [session, setSession] = useState(null)
@@ -40,6 +60,11 @@ function AdminPage() {
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [visibilityFilter, setVisibilityFilter] = useState('all')
+  const [sortKey, setSortKey] = useState('newest')
+  const [visibleCount, setVisibleCount] = useState(PRODUCTS_PAGE_SIZE)
+
+  const [monthSales, setMonthSales] = useState(null)
+  const [monthSalesError, setMonthSalesError] = useState(false)
 
   useEffect(() => {
     async function checkSession() {
@@ -58,6 +83,7 @@ function AdminPage() {
 
         if (!newSession) {
           setProducts([])
+          setMonthSales(null)
           setCategories([])
           setStockDrafts({})
           setPriceDrafts({})
@@ -114,6 +140,24 @@ function AdminPage() {
     setCategories(sortCategories(data))
   }, [])
 
+  // Only the two columns the "this month" tile needs.
+  const loadMonthSales = useCallback(async () => {
+    setMonthSalesError(false)
+
+    const { data, error } = await supabase
+      .from('sales')
+      .select('quantity, unit_price')
+      .gte('sold_at', getManilaMonthStart().toISOString())
+
+    if (error) {
+      console.error('Monthly sales error:', error)
+      setMonthSalesError(true)
+      return
+    }
+
+    setMonthSales(summarizeSales(data ?? []))
+  }, [])
+
   useEffect(() => {
     if (!session) {
       return undefined
@@ -122,12 +166,13 @@ function AdminPage() {
     const requestTimer = window.setTimeout(() => {
       loadProducts()
       loadCategories()
+      loadMonthSales()
     }, 0)
 
     return () => {
       window.clearTimeout(requestTimer)
     }
-  }, [loadCategories, loadProducts, session])
+  }, [loadCategories, loadMonthSales, loadProducts, session])
 
   async function handleLogin(event) {
     event.preventDefault()
@@ -259,127 +304,17 @@ function AdminPage() {
     }))
   }
 
-  function handleStockDecrease(product) {
+  function handleStockStep(product, step) {
     const currentValue = Number(
       stockDrafts[product.id] ?? product.stock ?? 0
     )
+    const nextValue = currentValue + step
 
-    if (currentValue <= Number(product.reserved_quantity ?? 0)) {
+    if (nextValue < Number(product.reserved_quantity ?? 0)) {
       return
     }
 
-    handleStockDraftChange(
-      product.id,
-      currentValue - 1
-    )
-  }
-
-  function handleStockIncrease(product) {
-    const currentValue = Number(
-      stockDrafts[product.id] ?? product.stock ?? 0
-    )
-
-    handleStockDraftChange(
-      product.id,
-      currentValue + 1
-    )
-  }
-
-  async function handleStockSave(product) {
-    const rawStock = stockDrafts[product.id]
-
-    setAdminMessage('')
-
-    if (
-      rawStock === '' ||
-      rawStock === null ||
-      rawStock === undefined
-    ) {
-      setAdminMessage(
-        'Please enter a stock amount before saving.'
-      )
-      return
-    }
-
-    const parsedStock = Number(rawStock)
-
-    if (
-      !Number.isInteger(parsedStock) ||
-      parsedStock < 0
-    ) {
-      setAdminMessage(
-        'Stock must be a whole number of 0 or higher.'
-      )
-      return
-    }
-
-    let newStatus = product.status
-
-    if (
-      parsedStock > 0 &&
-      product.status === 'sold'
-    ) {
-      newStatus = 'available'
-    }
-
-    if (parsedStock < Number(product.reserved_quantity ?? 0)) {
-      setAdminMessage(
-        `Stock cannot be lower than ${product.reserved_quantity ?? 0} reserved unit(s). Release the reservation first.`
-      )
-      return
-    }
-
-    setUpdatingProductId(product.id)
-
-    const { error } = await supabase
-      .from('products')
-      .update({
-        stock: parsedStock,
-        status: newStatus,
-      })
-      .eq('id', product.id)
-
-    if (error) {
-      console.error('Stock update error:', error)
-
-      setAdminMessage(
-        'Something went wrong. Please try again.'
-      )
-
-      setUpdatingProductId(null)
-      return
-    }
-
-    setProducts((currentProducts) =>
-      currentProducts.map((currentProduct) =>
-        currentProduct.id === product.id
-          ? {
-              ...currentProduct,
-              stock: parsedStock,
-              status: newStatus,
-            }
-          : currentProduct
-      )
-    )
-
-    setStockDrafts((currentDrafts) => ({
-      ...currentDrafts,
-      [product.id]: parsedStock,
-    }))
-
-    if (newStatus !== product.status) {
-      setAdminMessage(
-        `${product.name} now has ${getAvailableQuantity({ stock: parsedStock, reserved_quantity: product.reserved_quantity })} available ${
-          parsedStock === 1 ? 'unit' : 'units'
-        }, so its status was changed back to Available.`
-      )
-    } else {
-      setAdminMessage(
-        `${product.name} stock updated to ${parsedStock}.`
-      )
-    }
-
-    setUpdatingProductId(null)
+    handleStockDraftChange(product.id, nextValue)
   }
 
   function handlePriceDraftChange(productId, value) {
@@ -389,89 +324,14 @@ function AdminPage() {
     }))
   }
 
-  async function handlePriceSave(product) {
-    const rawPrice = priceDrafts[product.id]
-
-    let newPrice = null
-
-    if (
-      rawPrice !== '' &&
-      rawPrice !== null &&
-      rawPrice !== undefined
-    ) {
-      const parsedPrice = Number(rawPrice)
-
-      if (
-        !Number.isFinite(parsedPrice) ||
-        parsedPrice < 0
-      ) {
-        setAdminMessage(
-          'Price must be 0 or higher, or leave it blank for "Price coming soon".'
-        )
-        return
-      }
-
-      newPrice = parsedPrice
-    }
-
-    setUpdatingProductId(product.id)
-    setAdminMessage('')
-
-    const { error } = await supabase
-      .from('products')
-      .update({
-        price: newPrice,
-      })
-      .eq('id', product.id)
-
-    if (error) {
-      console.error('Price update error:', error)
-
-      setAdminMessage(
-        'Something went wrong. Please try again.'
-      )
-
-      setUpdatingProductId(null)
-      return
-    }
-
-    setProducts((currentProducts) =>
-      currentProducts.map((currentProduct) =>
-        currentProduct.id === product.id
-          ? {
-              ...currentProduct,
-              price: newPrice,
-            }
-          : currentProduct
-      )
-    )
-
-    setPriceDrafts((currentDrafts) => ({
-      ...currentDrafts,
-      [product.id]: newPrice ?? '',
-    }))
-
-    if (newPrice === null) {
-      setAdminMessage(
-        `${product.name} price was cleared.`
-      )
-    } else {
-      setAdminMessage(
-        `${product.name} price updated to ₱${newPrice}.`
-      )
-    }
-
-    setUpdatingProductId(null)
-  }
-
   function hasStockChanged(product) {
+    if (product.has_variants) {
+      return false
+    }
+
     const draft = stockDrafts[product.id]
 
-    if (
-      draft === '' ||
-      draft === null ||
-      draft === undefined
-    ) {
+    if (isBlank(draft)) {
       return true
     }
 
@@ -481,22 +341,166 @@ function AdminPage() {
   function hasPriceChanged(product) {
     const draft = priceDrafts[product.id]
 
-    if (
-      draft === '' ||
-      draft === null ||
-      draft === undefined
-    ) {
+    if (isBlank(draft)) {
       return product.price !== null
     }
 
     return Number(draft) !== Number(product.price)
   }
 
+  // Saves price and stock together in one update, only the fields that
+  // changed. Same rules as before: stock cannot go below the reserved
+  // quantity, and restocking a Sold product makes it Available again.
+  async function handleSave(product) {
+    const priceChanged = hasPriceChanged(product)
+    const stockChanged = hasStockChanged(product)
+    const updates = {}
+
+    setAdminMessage('')
+
+    if (!priceChanged && !stockChanged) {
+      return
+    }
+
+    if (priceChanged) {
+      const rawPrice = priceDrafts[product.id]
+      let newPrice = null
+
+      if (!isBlank(rawPrice)) {
+        const parsedPrice = Number(rawPrice)
+
+        if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+          setAdminMessage(
+            'Price must be 0 or higher, or leave it blank for "Price coming soon".'
+          )
+          return
+        }
+
+        newPrice = parsedPrice
+      }
+
+      updates.price = newPrice
+    }
+
+    if (stockChanged) {
+      const rawStock = stockDrafts[product.id]
+
+      if (isBlank(rawStock)) {
+        setAdminMessage('Please enter a stock amount before saving.')
+        return
+      }
+
+      const parsedStock = Number(rawStock)
+
+      if (!Number.isInteger(parsedStock) || parsedStock < 0) {
+        setAdminMessage('Stock must be a whole number of 0 or higher.')
+        return
+      }
+
+      if (parsedStock < Number(product.reserved_quantity ?? 0)) {
+        setAdminMessage(
+          `Stock cannot be lower than ${product.reserved_quantity ?? 0} reserved unit(s). Release the reservation first.`
+        )
+        return
+      }
+
+      updates.stock = parsedStock
+
+      if (parsedStock > 0 && product.status === 'sold') {
+        updates.status = 'available'
+      }
+    }
+
+    setUpdatingProductId(product.id)
+
+    const { error } = await supabase
+      .from('products')
+      .update(updates)
+      .eq('id', product.id)
+
+    if (error) {
+      console.error('Product update error:', error)
+      setAdminMessage('Something went wrong. Please try again.')
+      setUpdatingProductId(null)
+      return
+    }
+
+    const updatedProduct = { ...product, ...updates }
+
+    setProducts((currentProducts) =>
+      currentProducts.map((currentProduct) =>
+        currentProduct.id === product.id ? updatedProduct : currentProduct
+      )
+    )
+
+    if ('price' in updates) {
+      setPriceDrafts((currentDrafts) => ({
+        ...currentDrafts,
+        [product.id]: updates.price ?? '',
+      }))
+    }
+
+    if ('stock' in updates) {
+      setStockDrafts((currentDrafts) => ({
+        ...currentDrafts,
+        [product.id]: updates.stock,
+      }))
+    }
+
+    const changes = []
+
+    if ('price' in updates) {
+      changes.push(
+        updates.price === null
+          ? 'price cleared'
+          : `price ${formatPeso(updates.price)}`
+      )
+    }
+
+    if ('stock' in updates) {
+      changes.push(`stock ${updates.stock}`)
+    }
+
+    let message = `${product.name} saved: ${changes.join(', ')}.`
+
+    if (updates.status === 'available') {
+      const available = getAvailableQuantity(updatedProduct)
+
+      message += ` It now has ${available} available ${
+        available === 1 ? 'unit' : 'units'
+      }, so its status was changed back to Available.`
+    }
+
+    setAdminMessage(message)
+    setUpdatingProductId(null)
+  }
+
+  // Changing a filter or the sort starts again from the first page.
+  function withPageReset(setter) {
+    return (value) => {
+      setter(value)
+      setVisibleCount(PRODUCTS_PAGE_SIZE)
+    }
+  }
+
+  const changeSearchQuery = withPageReset(setSearchQuery)
+  const changeCategoryFilter = withPageReset(setCategoryFilter)
+  const changeStatusFilter = withPageReset(setStatusFilter)
+  const changeVisibilityFilter = withPageReset(setVisibilityFilter)
+  const changeSortKey = withPageReset(setSortKey)
+
   function handleClearFilters() {
     setSearchQuery('')
     setCategoryFilter('all')
     setStatusFilter('all')
     setVisibilityFilter('all')
+    setVisibleCount(PRODUCTS_PAGE_SIZE)
+  }
+
+  function handleLowStockTile() {
+    changeStatusFilter(
+      statusFilter === LOW_STOCK_FILTER ? 'all' : LOW_STOCK_FILTER
+    )
   }
 
   const filteredProducts = products.filter((product) => {
@@ -522,7 +526,9 @@ function AdminPage() {
 
     const matchesStatus =
       statusFilter === 'all' ||
-      getEffectiveInventoryStatus(product) === statusFilter
+      (statusFilter === LOW_STOCK_FILTER
+        ? isLowStock(product)
+        : getEffectiveInventoryStatus(product) === statusFilter)
 
     const matchesVisibility =
       visibilityFilter === 'all' ||
@@ -542,6 +548,10 @@ function AdminPage() {
       matchesVisibility
     )
   })
+
+  const sortedProducts = sortAdminProducts(filteredProducts, sortKey)
+  const visibleProducts = sortedProducts.slice(0, visibleCount)
+  const remainingCount = sortedProducts.length - visibleProducts.length
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
@@ -628,14 +638,11 @@ function AdminPage() {
     )
   }
 
-  const publishedCount = products.filter(
-    (product) => product.published
-  ).length
-
-  const availableCount = products.filter(
-    (product) =>
-      getEffectiveInventoryStatus(product) === 'available'
-  ).length
+  const stockValue = getStockValue(products)
+  const reservations = getReservationSummary(products)
+  const lowStockCount = products.filter(isLowStock).length
+  const lowStockActive = statusFilter === LOW_STOCK_FILTER
+  const monthLabel = getManilaMonthLabel()
 
   return (
     <main className="admin-page">
@@ -679,42 +686,81 @@ function AdminPage() {
         </div>
       </header>
 
-      <section className="admin-stats">
+      <section className="admin-stats" aria-label="Store summary">
         <div className="admin-stat">
-          <span>
-            Total products
-          </span>
+          <span>Sales in {monthLabel}</span>
 
           <strong>
-            {productsLoading
+            {monthSalesError
               ? '—'
-              : products.length}
+              : monthSales
+                ? formatPeso(monthSales.total)
+                : '…'}
           </strong>
+
+          <small>
+            {monthSalesError
+              ? 'Could not load sales'
+              : monthSales
+                ? `${monthSales.count} ${monthSales.count === 1 ? 'sale' : 'sales'} · ${monthSales.units} ${monthSales.units === 1 ? 'unit' : 'units'}`
+                : 'Loading…'}
+          </small>
         </div>
 
         <div className="admin-stat">
-          <span>
-            Published
-          </span>
+          <span>Stock value</span>
 
           <strong>
-            {productsLoading
-              ? '—'
-              : publishedCount}
+            {productsLoading ? '…' : formatPeso(stockValue.value)}
           </strong>
+
+          <small>
+            {productsLoading
+              ? 'Loading…'
+              : stockValue.unpricedCount > 0
+                ? `At list price · ${stockValue.unpricedCount} without a price not counted`
+                : 'At list price, published or not'}
+          </small>
         </div>
 
         <div className="admin-stat">
-          <span>
-            Available
-          </span>
+          <span>Reserved</span>
 
           <strong>
             {productsLoading
-              ? '—'
-              : availableCount}
+              ? '…'
+              : `${reservations.units} ${reservations.units === 1 ? 'unit' : 'units'}`}
           </strong>
+
+          <small>
+            {productsLoading
+              ? 'Loading…'
+              : `${reservations.productCount} ${reservations.productCount === 1 ? 'product' : 'products'}` +
+                (reservations.listingCount > 0
+                  ? ` · ${reservations.listingCount} whole ${reservations.listingCount === 1 ? 'listing' : 'listings'}`
+                  : '')}
+          </small>
         </div>
+
+        <button
+          type="button"
+          className={`admin-stat admin-stat-button${lowStockActive ? ' active' : ''}`}
+          aria-pressed={lowStockActive}
+          disabled={productsLoading}
+          onClick={handleLowStockTile}
+        >
+          <span>Low stock</span>
+
+          <strong>
+            {productsLoading
+              ? '…'
+              : `${lowStockCount} ${lowStockCount === 1 ? 'item' : 'items'}`}
+          </strong>
+
+          <small>
+            {lowStockActive ? 'Showing only these · tap to clear' : '1 left · tap to show'}
+          </small>
+        </button>
       </section>
 
       {adminMessage && (
@@ -756,7 +802,7 @@ function AdminPage() {
               placeholder="Search by product, brand, or category..."
               value={searchQuery}
               onChange={(event) =>
-                setSearchQuery(event.target.value)
+                changeSearchQuery(event.target.value)
               }
             />
           </label>
@@ -767,7 +813,7 @@ function AdminPage() {
             <select
               value={categoryFilter}
               onChange={(event) =>
-                setCategoryFilter(event.target.value)
+                changeCategoryFilter(event.target.value)
               }
             >
               <option value="all">
@@ -788,7 +834,7 @@ function AdminPage() {
             <select
               value={statusFilter}
               onChange={(event) =>
-                setStatusFilter(event.target.value)
+                changeStatusFilter(event.target.value)
               }
             >
               <option value="all">
@@ -797,6 +843,10 @@ function AdminPage() {
 
               <option value="available">
                 Available
+              </option>
+
+              <option value={LOW_STOCK_FILTER}>
+                Low stock (1 left)
               </option>
 
               <option value="reserved">
@@ -815,7 +865,7 @@ function AdminPage() {
             <select
               value={visibilityFilter}
               onChange={(event) =>
-                setVisibilityFilter(event.target.value)
+                changeVisibilityFilter(event.target.value)
               }
             >
               <option value="all">
@@ -831,15 +881,25 @@ function AdminPage() {
               </option>
             </select>
           </label>
+
+          <label className="admin-filter-field">
+            Sort by
+
+            <select
+              value={sortKey}
+              onChange={(event) =>
+                changeSortKey(event.target.value)
+              }
+            >
+              {ADMIN_SORT_OPTIONS.map((option) => (
+                <option value={option.value} key={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </section>
-
-      <CategoryManager
-        categories={categories}
-        onCategoriesChanged={(nextCategories) =>
-          setCategories(sortCategories(nextCategories))
-        }
-      />
 
       <section className="admin-products">
         <div className="admin-section-header">
@@ -900,293 +960,76 @@ function AdminPage() {
 
         {!productsLoading &&
           !productsError &&
-          filteredProducts.length > 0 && (
+          visibleProducts.length > 0 && (
             <div className="admin-product-list">
-              {filteredProducts.map((product) => {
-                const imageUrl = getProductImageUrl(
-                  product.image_path
-                )
-
-                const effectiveStatus = getEffectiveInventoryStatus(product)
-
-                return (
-                  <div
-                    className="admin-product-row"
-                    key={product.id}
-                  >
-                    <div className="admin-product-summary">
-                      <Link
-                        to={`/admin/products/${product.id}/edit`}
-                        className="admin-product-thumbnail-link"
-                      >
-                        <div className="admin-product-thumbnail">
-                          {imageUrl ? (
-                            <img
-                              src={imageUrl}
-                              alt={product.name}
-                              loading="lazy"
-                              decoding="async"
-                              width="120"
-                              height="120"
-                            />
-                          ) : (
-                            <span>
-                              NO PHOTO
-                            </span>
-                          )}
-                        </div>
-                      </Link>
-
-                      <div className="admin-product-main">
-                        <strong>
-                          {product.name}
-                        </strong>
-
-                        <span>
-                          {product.category}
-                          {' · '}
-                          {product.stock} physical
-                          {' · '}
-                          {product.reserved_quantity ?? 0} reserved
-                          {' · '}
-                          {getAvailableQuantity(product)} available
-                          {' · '}
-                          {product.price !== null
-                            ? `₱${product.price}`
-                            : 'No price yet'}
-                        </span>
-
-                        {product.has_variants && (
-                          <span className="admin-inventory-warning">
-                            Stock is managed by variants
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="admin-product-controls">
-                      <div className="admin-price-control">
-                        <span className="admin-price-symbol">
-                          ₱
-                        </span>
-
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          placeholder="Price"
-                          value={
-                            priceDrafts[product.id] ?? ''
-                          }
-                          disabled={
-                            updatingProductId === product.id
-                          }
-                          onChange={(event) =>
-                            handlePriceDraftChange(
-                              product.id,
-                              event.target.value
-                            )
-                          }
-                        />
-
-                        <button
-                          type="button"
-                          className="admin-price-save"
-                          disabled={
-                            updatingProductId === product.id ||
-                            !hasPriceChanged(product)
-                          }
-                          onClick={() =>
-                            handlePriceSave(product)
-                          }
-                        >
-                          Save price
-                        </button>
-                      </div>
-
-                      <div className="admin-stock-control">
-                        <button
-                          type="button"
-                          className="admin-stock-step"
-                          disabled={
-                            product.has_variants ||
-                            updatingProductId === product.id ||
-                            Number(
-                              stockDrafts[product.id] ?? 0
-                            ) <= Number(product.reserved_quantity ?? 0)
-                          }
-                          onClick={() =>
-                            handleStockDecrease(product)
-                          }
-                        >
-                          −
-                        </button>
-
-                        <input
-                          type="number"
-                          min={product.reserved_quantity ?? 0}
-                          step="1"
-                          value={
-                            stockDrafts[product.id] ?? ''
-                          }
-                          disabled={
-                            product.has_variants ||
-                            updatingProductId === product.id
-                          }
-                          onChange={(event) =>
-                            handleStockDraftChange(
-                              product.id,
-                              event.target.value
-                            )
-                          }
-                        />
-
-                        <button
-                          type="button"
-                          className="admin-stock-step"
-                          disabled={
-                            product.has_variants ||
-                            updatingProductId === product.id
-                          }
-                          onClick={() =>
-                            handleStockIncrease(product)
-                          }
-                        >
-                          +
-                        </button>
-
-                        <button
-                          type="button"
-                          className="admin-stock-save"
-                          disabled={
-                            product.has_variants ||
-                            updatingProductId === product.id ||
-                            !hasStockChanged(product)
-                          }
-                          onClick={() =>
-                            handleStockSave(product)
-                          }
-                        >
-                          Save stock
-                        </button>
-                      </div>
-
-                      <select
-                        className={`admin-status-select ${effectiveStatus}`}
-                        value={
-                          effectiveStatus === 'sold_out'
-                            ? 'sold_out'
-                            : product.status
-                        }
-                        disabled={
-                          updatingProductId === product.id
-                        }
-                        onChange={(event) =>
-                          handleStatusChange(
-                            product,
-                            event.target.value
-                          )
-                        }
-                      >
-                        <option value="available">
-                          Available
-                        </option>
-
-                        <option value="reserved">
-                          Reserved
-                        </option>
-
-                        <option value="sold_out" disabled>
-                          Sold out (0 stock)
-                        </option>
-                      </select>
-
-                      <span
-                        className={
-                          product.published
-                            ? 'admin-published'
-                            : 'admin-unpublished'
-                        }
-                      >
-                        {product.published
-                          ? 'Published'
-                          : 'Unpublished'}
-                      </span>
-
-                      <Link
-                        to={`/admin/products/${product.id}/edit`}
-                        className="admin-edit-button"
-                      >
-                        Edit
-                      </Link>
-
-                      <button
-                        type="button"
-                        className="admin-price-save"
-                        disabled={
-                          updatingProductId === product.id ||
-                          effectiveStatus === 'sold_out'
-                        }
-                        onClick={() => setSaleProduct(product)}
-                      >
-                        Record sale
-                      </button>
-
-                      <button
-                        type="button"
-                        className="admin-price-save"
-                        disabled={
-                          updatingProductId === product.id ||
-                          getAvailableQuantity(product) === 0
-                        }
-                        onClick={() =>
-                          setReservationDialog({ product, mode: 'reserve' })
-                        }
-                      >
-                        Reserve stock
-                      </button>
-
-                      <button
-                        type="button"
-                        className="admin-price-save"
-                        disabled={
-                          updatingProductId === product.id ||
-                          Number(product.reserved_quantity ?? 0) === 0
-                        }
-                        onClick={() =>
-                          setReservationDialog({ product, mode: 'release' })
-                        }
-                      >
-                        Release reservation
-                      </button>
-
-                      <button
-                        type="button"
-                        className={
-                          product.published
-                            ? 'admin-publish-button unpublish'
-                            : 'admin-publish-button'
-                        }
-                        disabled={
-                          updatingProductId === product.id
-                        }
-                        onClick={() =>
-                          handlePublishedToggle(product)
-                        }
-                      >
-                        {updatingProductId === product.id
-                          ? 'Saving...'
-                          : product.published
-                            ? 'Unpublish'
-                            : 'Publish'}
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
+              {visibleProducts.map((product) => (
+                <AdminProductRow
+                  key={product.id}
+                  product={product}
+                  priceDraft={priceDrafts[product.id]}
+                  stockDraft={stockDrafts[product.id]}
+                  hasChanges={
+                    hasPriceChanged(product) || hasStockChanged(product)
+                  }
+                  isUpdating={updatingProductId === product.id}
+                  onPriceDraftChange={(value) =>
+                    handlePriceDraftChange(product.id, value)
+                  }
+                  onStockDraftChange={(value) =>
+                    handleStockDraftChange(product.id, value)
+                  }
+                  onStockStep={(step) => handleStockStep(product, step)}
+                  onSave={() => handleSave(product)}
+                  onRecordSale={() => setSaleProduct(product)}
+                  onReserve={() =>
+                    setReservationDialog({ product, mode: 'reserve' })
+                  }
+                  onRelease={() =>
+                    setReservationDialog({ product, mode: 'release' })
+                  }
+                  onListingStatusChange={(newStatus) =>
+                    handleStatusChange(product, newStatus)
+                  }
+                  onPublishedToggle={() => handlePublishedToggle(product)}
+                />
+              ))}
             </div>
           )}
+
+        {!productsLoading && !productsError && remainingCount > 0 && (
+          <div className="admin-load-more">
+            <button
+              type="button"
+              onClick={() =>
+                setVisibleCount((count) => count + PRODUCTS_PAGE_SIZE)
+              }
+            >
+              Show {Math.min(PRODUCTS_PAGE_SIZE, remainingCount)} more
+              {' '}
+              <span>({remainingCount} left)</span>
+            </button>
+          </div>
+        )}
       </section>
+
+      <details className="admin-collapsible">
+        <summary>
+          Categories
+          <span>
+            {categories.length}{' '}
+            {categories.length === 1 ? 'category' : 'categories'}
+            {' · '}
+            tap to manage
+          </span>
+        </summary>
+
+        <CategoryManager
+          categories={categories}
+          onCategoriesChanged={(nextCategories) =>
+            setCategories(sortCategories(nextCategories))
+          }
+        />
+      </details>
 
       {saleProduct && (
         <RecordSaleDialog
@@ -1196,6 +1039,7 @@ function AdminPage() {
             setSaleProduct(null)
             setAdminMessage('Sale recorded and stock updated.')
             loadProducts()
+            loadMonthSales()
           }}
         />
       )}
