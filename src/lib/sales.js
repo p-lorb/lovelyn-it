@@ -37,6 +37,98 @@ export function summarizeSales(sales) {
   )
 }
 
+// Sales recorded on or after the start of the current Manila month.
+export function getSalesThisMonth(sales, now = new Date()) {
+  const monthStart = getManilaMonthStart(now).getTime()
+
+  return sales.filter((sale) => Date.parse(sale.sold_at) >= monthStart)
+}
+
+function pad(value) {
+  return String(value).padStart(2, '0')
+}
+
+// "2026-12-13 14:05" in Manila time: sortable, and read the same by Excel
+// and Google Sheets on any device.
+export function formatManilaDateTime(value) {
+  const time = Date.parse(value)
+
+  if (Number.isNaN(time)) {
+    return ''
+  }
+
+  const manila = new Date(time + MANILA_OFFSET_MS)
+
+  return (
+    `${manila.getUTCFullYear()}-${pad(manila.getUTCMonth() + 1)}-` +
+    `${pad(manila.getUTCDate())} ${pad(manila.getUTCHours())}:` +
+    `${pad(manila.getUTCMinutes())}`
+  )
+}
+
+export function getSalesExportFileName(now = new Date()) {
+  return `lovelyn-it-sales-${formatManilaDateTime(now.toISOString()).slice(0, 10)}.csv`
+}
+
+// One CSV cell. Text that a spreadsheet would run as a formula (starting
+// with = + - @, tab or carriage return) gets a leading apostrophe.
+// Numbers are written as plain numbers.
+export function toCsvCell(value) {
+  if (value === null || value === undefined) {
+    return ''
+  }
+
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : ''
+  }
+
+  let text = String(value)
+
+  if (/^[=+\-@\t\r]/.test(text)) {
+    text = `'${text}`
+  }
+
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+export const SALES_CSV_COLUMNS = [
+  'Date (Manila)',
+  'Product',
+  'Size',
+  'Qty',
+  'Unit price (PHP)',
+  'Total (PHP)',
+  'Used reserved stock',
+  'Note',
+]
+
+function roundCents(value) {
+  return Math.round(value * 100) / 100
+}
+
+export function getSalesCsvRow(sale) {
+  return [
+    formatManilaDateTime(sale.sold_at),
+    sale.product_name ?? '',
+    sale.variant_label ?? '',
+    Number(sale.quantity ?? 0),
+    roundCents(Number(sale.unit_price ?? 0)),
+    roundCents(getSaleTotal(sale)),
+    sale.used_reserved_stock ? 'Yes' : 'No',
+    sale.note ?? '',
+  ]
+}
+
+// The whole file: a UTF-8 byte order mark so Excel shows ₱ and accents
+// correctly, a header row, and CRLF line endings.
+export function buildSalesCsv(sales) {
+  const lines = [SALES_CSV_COLUMNS, ...sales.map(getSalesCsvRow)].map(
+    (row) => row.map(toCsvCell).join(',')
+  )
+
+  return `\uFEFF${lines.join('\r\n')}\r\n`
+}
+
 export function formatPeso(value, { cents = false } = {}) {
   return `₱${Number(value ?? 0).toLocaleString('en-PH', {
     minimumFractionDigits: cents ? 2 : 0,

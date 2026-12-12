@@ -1,12 +1,63 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import {
+  STORE_TIME_ZONE,
+  buildSalesCsv,
+  formatPeso,
+  getManilaMonthLabel,
+  getSaleTotal,
+  getSalesExportFileName,
+  getSalesThisMonth,
+  summarizeSales,
+} from '../lib/sales'
 
-function formatPeso(value) {
-  return `₱${Number(value ?? 0).toLocaleString('en-PH', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+// Supabase returns at most 1,000 rows per request, so sales are read in
+// batches. Totals and the CSV export then always cover every sale.
+const SALES_BATCH_SIZE = 1000
+
+async function fetchAllSales() {
+  const allSales = []
+
+  for (let from = 0; ; from += SALES_BATCH_SIZE) {
+    const { data, error } = await supabase
+      .from('sales')
+      .select('*')
+      .order('sold_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, from + SALES_BATCH_SIZE - 1)
+
+    if (error) {
+      throw error
+    }
+
+    allSales.push(...(data ?? []))
+
+    if (!data || data.length < SALES_BATCH_SIZE) {
+      return allSales
+    }
+  }
+}
+
+function downloadCsv(fileName, csv) {
+  const url = URL.createObjectURL(
+    new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  )
+  const link = document.createElement('a')
+
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+function describeSummary(summary) {
+  return (
+    `${summary.count} ${summary.count === 1 ? 'sale' : 'sales'} · ` +
+    `${summary.units} ${summary.units === 1 ? 'unit' : 'units'}`
+  )
 }
 
 function AdminSalesPage() {
@@ -14,6 +65,7 @@ function AdminSalesPage() {
   const [loading, setLoading] = useState(true)
   const [sales, setSales] = useState([])
   const [errorMessage, setErrorMessage] = useState('')
+  const [exportMessage, setExportMessage] = useState('')
 
   useEffect(() => {
     async function loadSales() {
@@ -28,17 +80,11 @@ function AdminSalesPage() {
         return
       }
 
-      const { data, error } = await supabase
-        .from('sales')
-        .select('*')
-        .order('sold_at', { ascending: false })
-        .order('id', { ascending: false })
-
-      if (error) {
+      try {
+        setSales(await fetchAllSales())
+      } catch (error) {
         console.error('Sales history error:', error)
         setErrorMessage('Could not load sales history.')
-      } else {
-        setSales(data ?? [])
       }
 
       setLoading(false)
@@ -46,6 +92,17 @@ function AdminSalesPage() {
 
     loadSales()
   }, [])
+
+  function handleExport() {
+    const fileName = getSalesExportFileName()
+
+    downloadCsv(fileName, buildSalesCsv(sales))
+    setExportMessage(
+      `Downloaded ${fileName} with ${sales.length} ${
+        sales.length === 1 ? 'sale' : 'sales'
+      }.`
+    )
+  }
 
   if (loading) {
     return <main className="admin-sales-page">Loading sales...</main>
@@ -60,19 +117,12 @@ function AdminSalesPage() {
     )
   }
 
-  const totalUnits = sales.reduce(
-    (total, sale) => total + Number(sale.quantity ?? 0),
-    0
-  )
-  const totalValue = sales.reduce(
-    (total, sale) =>
-      total + Number(sale.quantity ?? 0) * Number(sale.unit_price ?? 0),
-    0
-  )
+  const monthSummary = summarizeSales(getSalesThisMonth(sales))
+  const allTimeSummary = summarizeSales(sales)
 
   return (
     <main className="admin-sales-page">
-      <header className="admin-edit-product-header">
+      <header className="admin-edit-product-header admin-sales-header">
         <div>
           <Link to="/admin" className="admin-edit-back">
             ← Back to products
@@ -83,17 +133,39 @@ function AdminSalesPage() {
             A simple record of each completed sale.
           </p>
         </div>
+
+        {!errorMessage && (
+          <button
+            type="button"
+            className="admin-action-button admin-action-button-secondary"
+            disabled={sales.length === 0}
+            onClick={handleExport}
+          >
+            Export CSV
+          </button>
+        )}
       </header>
 
       {errorMessage ? (
         <p className="admin-edit-error" role="alert">{errorMessage}</p>
       ) : (
         <>
-          <section className="admin-stats">
-            <div className="admin-stat"><span>Recorded sales</span><strong>{sales.length}</strong></div>
-            <div className="admin-stat"><span>Units sold</span><strong>{totalUnits}</strong></div>
-            <div className="admin-stat"><span>Recorded value</span><strong>{formatPeso(totalValue)}</strong></div>
+          <section className="admin-stats admin-stats-two" aria-label="Sales totals">
+            <div className="admin-stat">
+              <span>This month ({getManilaMonthLabel()})</span>
+              <strong>{formatPeso(monthSummary.total)}</strong>
+              <small>{describeSummary(monthSummary)}</small>
+            </div>
+            <div className="admin-stat">
+              <span>All time</span>
+              <strong>{formatPeso(allTimeSummary.total)}</strong>
+              <small>{describeSummary(allTimeSummary)}</small>
+            </div>
           </section>
+
+          {exportMessage && (
+            <p className="admin-message" role="status">{exportMessage}</p>
+          )}
 
           {sales.length === 0 ? (
             <div className="admin-empty-results">
@@ -109,12 +181,16 @@ function AdminSalesPage() {
                 <tbody>
                   {sales.map((sale) => (
                     <tr key={sale.id}>
-                      <td>{new Date(sale.sold_at).toLocaleString('en-PH')}</td>
+                      <td>
+                        {new Date(sale.sold_at).toLocaleString('en-PH', {
+                          timeZone: STORE_TIME_ZONE,
+                        })}
+                      </td>
                       <td>{sale.product_name}</td>
                       <td>{sale.variant_label || '—'}</td>
                       <td>{sale.quantity}</td>
-                      <td>{formatPeso(sale.unit_price)}</td>
-                      <td>{formatPeso(Number(sale.quantity) * Number(sale.unit_price))}</td>
+                      <td>{formatPeso(sale.unit_price, { cents: true })}</td>
+                      <td>{formatPeso(getSaleTotal(sale), { cents: true })}</td>
                       <td>{sale.note || '—'}</td>
                     </tr>
                   ))}
