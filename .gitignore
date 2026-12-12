@@ -29,3 +29,7 @@ dist-ssr
 !.env.example
 # Local originals and reports from scripts/compress-storage-images.mjs
 image-backups/
+
+# Cloudflare wrangler: local Pages Functions variables and state
+.dev.vars
+.wrangler/

@@ -113,6 +113,20 @@ The production storefront is hosted on Cloudflare Pages. Run `npm run build` to 
 
 Provider-specific deployment settings are not stored in this repository.
 
+### Product link previews
+
+Link-preview crawlers (Facebook, Messenger and others) do not run JavaScript, so a Cloudflare Pages Function, [`functions/products/[slug].js`](functions/products/%5Bslug%5D.js), serves `/products/:slug` with that product's name, price, description and cover photo in the page title and Open Graph tags. It looks the product up through Supabase's REST API with the publishable key, published products only. If the product is not found or Supabase fails, the page is served unchanged. Visitors still get the normal React app. Only `/products/*` runs the function; every other path is served as a static file.
+
+The function reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` at runtime from the Pages project's variables (Settings → Variables and Secrets), the same ones the build uses. Set them for both Production and Preview.
+
+To test locally, copy those two lines from `.env.local` into a `.dev.vars` file (gitignored), then run:
+
+```bash
+npm run preview:pages
+```
+
+This builds the app and serves it with the function at `http://localhost:8788`. Facebook caches previews: after deploying, use Facebook's Sharing Debugger to re-scrape a link that was shared before.
+
 ## Project status
 
 Feature-complete and production-ready for its current finite-inventory, Messenger-based selling workflow. Sales History may initially be empty until completed sales are recorded.

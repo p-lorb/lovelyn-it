@@ -3,6 +3,10 @@ import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { getProductDescription } from '../lib/productDescriptions'
 import {
+  DEFAULT_PAGE_TITLE,
+  getProductPageTitle,
+} from '../lib/productPreview'
+import {
   getProductImageUrl,
   removeDuplicateImagePaths,
 } from '../lib/productImages'
@@ -156,6 +160,27 @@ function ProductPage() {
         'popstate',
         requestRestoreOnBrowserBack
       )
+    }
+  }, [])
+
+  const productName = product?.name
+
+  // Name the tab after the product once it has loaded. Until then the
+  // title stays as it was (the Pages Function has already set the product
+  // title on a direct visit). A missing product gets the store title.
+  useEffect(() => {
+    if (loading) {
+      return
+    }
+
+    document.title = getProductPageTitle(productName)
+  }, [loading, productName])
+
+  // The store and admin pages do not set a title, so restore the store's
+  // own title when leaving the product page.
+  useEffect(() => {
+    return () => {
+      document.title = DEFAULT_PAGE_TITLE
     }
   }, [])
 
