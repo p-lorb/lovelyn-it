@@ -176,22 +176,34 @@ function AdminSalesPage() {
             <div className="admin-sales-table-wrap">
               <table className="admin-sales-table">
                 <thead>
-                  <tr><th>Date</th><th>Product</th><th>Size</th><th>Qty</th><th>Price/unit</th><th>Total</th><th>Note</th></tr>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Product</th>
+                    <th scope="col">Size</th>
+                    <th scope="col" className="admin-sales-num">Qty</th>
+                    <th scope="col" className="admin-sales-num">Price/unit</th>
+                    <th scope="col" className="admin-sales-num">Total</th>
+                    <th scope="col">Note</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {sales.map((sale) => (
                     <tr key={sale.id}>
-                      <td>
+                      <td className="admin-sales-date">
                         {new Date(sale.sold_at).toLocaleString('en-PH', {
                           timeZone: STORE_TIME_ZONE,
                         })}
                       </td>
                       <td>{sale.product_name}</td>
                       <td>{sale.variant_label || '—'}</td>
-                      <td>{sale.quantity}</td>
-                      <td>{formatPeso(sale.unit_price, { cents: true })}</td>
-                      <td>{formatPeso(getSaleTotal(sale), { cents: true })}</td>
-                      <td>{sale.note || '—'}</td>
+                      <td className="admin-sales-num">{sale.quantity}</td>
+                      <td className="admin-sales-num">
+                        {formatPeso(sale.unit_price, { cents: true })}
+                      </td>
+                      <td className="admin-sales-num admin-sales-total">
+                        {formatPeso(getSaleTotal(sale), { cents: true })}
+                      </td>
+                      <td className="admin-sales-note">{sale.note || '—'}</td>
                     </tr>
                   ))}
                 </tbody>

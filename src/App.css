@@ -4106,3 +4106,96 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* BACK LINK (sales, add product and edit product pages).
+   Solid colors throughout, text and background set together, so
+   dark-mode browser extensions can recolor it cleanly. */
+
+.admin-edit-back {
+  min-height: 36px;
+  margin-left: -0.55rem;
+  padding: 0.3rem 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background-color: transparent;
+  color: #3E5B3E;
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.admin-edit-back:hover,
+.admin-edit-back:focus-visible {
+  background-color: #E9EEE3;
+  color: #2F4A2F;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.admin-edit-back:focus-visible {
+  outline: 2px solid #3E5B3E;
+  outline-offset: 2px;
+}
+
+@media (max-width: 650px) {
+  .admin-edit-back {
+    min-height: 44px;
+  }
+}
+
+/* SALES TABLE */
+
+.admin-sales-table-wrap {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.admin-sales-table thead th {
+  background-color: #E9EEE3;
+  color: #2F4A2F;
+  border-bottom: 2px solid #C9D3BE;
+  white-space: nowrap;
+}
+
+.admin-sales-table tbody td {
+  background-color: #FFFDF8;
+  color: #2E2A22;
+}
+
+.admin-sales-table tbody tr:nth-child(even) td {
+  background-color: #F8F3E7;
+}
+
+.admin-sales-table tbody tr:hover td {
+  background-color: #EEF2E8;
+}
+
+.admin-sales-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.admin-sales-table .admin-sales-num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-sales-table td.admin-sales-total {
+  color: #3E5B3E;
+  font-weight: 800;
+}
+
+.admin-sales-table td.admin-sales-date {
+  color: #66635A;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.admin-sales-table td.admin-sales-note {
+  max-width: 260px;
+  color: #66635A;
+  overflow-wrap: anywhere;
+}
