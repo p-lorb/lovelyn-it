@@ -3804,11 +3804,6 @@
   color: #5F5C52;
 }
 
-.admin-status-pill.low-stock {
-  background: #B5502C;
-  color: #FFFDF7;
-}
-
 .admin-product-controls {
   flex-direction: column;
   align-items: flex-end;
@@ -4077,4 +4072,10 @@
 .admin-collapsible > .admin-category-manager {
   margin: 0;
   border: 0;
+}
+
+.admin-stat small.admin-stat-hint {
+  margin-top: 0.2rem;
+  color: #B5502C;
+  font-weight: 700;
 }

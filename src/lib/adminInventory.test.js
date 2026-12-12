@@ -1,27 +1,53 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  getAttentionIssues,
+  getAttentionSummary,
   getReservationSummary,
   getStockValue,
-  isLowStock,
+  needsAttention,
   sortAdminProducts,
 } from './adminInventory.js'
 
-test('isLowStock is true only with exactly one unit available to buy', () => {
-  assert.equal(isLowStock({ status: 'available', stock: 1 }), true)
-  assert.equal(
-    isLowStock({ status: 'available', stock: 3, reserved_quantity: 2 }),
-    true
+const complete = {
+  image_path: 'products/1/cover/a.jpg',
+  price: 250,
+  published: true,
+}
+
+test('needsAttention flags a missing photo, a missing price or unpublished', () => {
+  assert.equal(needsAttention(complete), false)
+  assert.equal(needsAttention({ ...complete, image_path: null }), true)
+  assert.equal(needsAttention({ ...complete, image_path: '  ' }), true)
+  assert.equal(needsAttention({ ...complete, price: null }), true)
+  assert.equal(needsAttention({ ...complete, published: false }), true)
+  // A price of 0 is a price, not a missing one.
+  assert.equal(needsAttention({ ...complete, price: 0 }), false)
+})
+
+test('getAttentionIssues reports each gap separately', () => {
+  assert.deepEqual(
+    getAttentionIssues({ image_path: '', price: null, published: false }),
+    { noPhoto: true, noPrice: true, unpublished: true }
   )
-  assert.equal(isLowStock({ status: 'available', stock: 2 }), false)
-  assert.equal(isLowStock({ status: 'available', stock: 0 }), false)
-  // A whole-listing Reserved item is unavailable, not low.
-  assert.equal(isLowStock({ status: 'reserved', stock: 1 }), false)
-  // Everything reserved: nothing left to buy.
-  assert.equal(
-    isLowStock({ status: 'available', stock: 1, reserved_quantity: 1 }),
-    false
+})
+
+test('getAttentionSummary counts products once and each gap separately', () => {
+  assert.deepEqual(
+    getAttentionSummary([
+      complete,
+      { ...complete, image_path: null, published: false },
+      { ...complete, price: null },
+      { ...complete, published: false },
+    ]),
+    { count: 3, noPhoto: 1, noPrice: 1, unpublished: 2 }
   )
+  assert.deepEqual(getAttentionSummary([]), {
+    count: 0,
+    noPhoto: 0,
+    noPrice: 0,
+    unpublished: 0,
+  })
 })
 
 test('getStockValue multiplies stock by price and counts unpriced items', () => {

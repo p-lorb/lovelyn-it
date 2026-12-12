@@ -3,8 +3,6 @@
 
 import {
   INVENTORY_STATUSES,
-  getAvailableQuantity,
-  getEffectiveInventoryStatus,
   getReservedQuantity,
   toStockNumber,
 } from './inventory.js'
@@ -17,8 +15,6 @@ export const ADMIN_SORT_OPTIONS = [
   { value: 'stock-asc', label: 'Stock (low to high)' },
 ]
 
-export const LOW_STOCK_FILTER = 'low_stock'
-
 function toPrice(price) {
   if (price === null || price === undefined || price === '') {
     return null
@@ -29,13 +25,38 @@ function toPrice(price) {
   return Number.isFinite(amount) ? amount : null
 }
 
-// Low stock: exactly one unit customers can still buy. Sold-out items and
-// whole-listing Reserved items are not "low", they are unavailable.
-export function isLowStock(product) {
-  return (
-    getEffectiveInventoryStatus(product) === INVENTORY_STATUSES.AVAILABLE &&
-    getAvailableQuantity(product) === 1
-  )
+// Listing gaps worth fixing: no cover photo, no price, or not published.
+export function getAttentionIssues(product) {
+  return {
+    noPhoto: !String(product.image_path ?? '').trim(),
+    noPrice: toPrice(product.price) === null,
+    unpublished: !product.published,
+  }
+}
+
+export function needsAttention(product) {
+  const issues = getAttentionIssues(product)
+
+  return issues.noPhoto || issues.noPrice || issues.unpublished
+}
+
+// Products needing attention, and how many have each gap. A product can
+// have more than one gap, so the parts can add up to more than the count.
+export function getAttentionSummary(products) {
+  const summary = { count: 0, noPhoto: 0, noPrice: 0, unpublished: 0 }
+
+  for (const product of products) {
+    const issues = getAttentionIssues(product)
+
+    if (issues.noPhoto) summary.noPhoto += 1
+    if (issues.noPrice) summary.noPrice += 1
+    if (issues.unpublished) summary.unpublished += 1
+    if (issues.noPhoto || issues.noPrice || issues.unpublished) {
+      summary.count += 1
+    }
+  }
+
+  return summary
 }
 
 // Physical stock at list price, published or not. Reserved units still

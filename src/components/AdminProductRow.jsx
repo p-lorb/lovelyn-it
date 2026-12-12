@@ -5,7 +5,6 @@ import {
   getReservedQuantity,
 } from '../lib/inventory'
 import { getProductImageUrl } from '../lib/productImages'
-import { isLowStock } from '../lib/adminInventory'
 import { formatPeso } from '../lib/sales'
 import ActionMenu from './ActionMenu'
 
@@ -38,7 +37,6 @@ function AdminProductRow({
   const effectiveStatus = getEffectiveInventoryStatus(product)
   const reservedQuantity = getReservedQuantity(product)
   const availableQuantity = getAvailableQuantity(product)
-  const lowStock = isLowStock(product)
   const stockLocked = product.has_variants || isUpdating
   const editUrl = `/admin/products/${product.id}/edit`
   const priceInputId = `admin-price-${product.id}`
@@ -102,10 +100,6 @@ function AdminProductRow({
               <span className={`admin-status-pill ${effectiveStatus}`}>
                 {STATUS_LABELS[effectiveStatus] ?? effectiveStatus}
               </span>
-
-              {lowStock && (
-                <span className="admin-status-pill low-stock">1 left</span>
-              )}
 
               <span
                 className={

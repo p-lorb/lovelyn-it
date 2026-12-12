@@ -12,10 +12,10 @@ import {
 } from '../lib/inventory'
 import {
   ADMIN_SORT_OPTIONS,
-  LOW_STOCK_FILTER,
+  getAttentionSummary,
   getReservationSummary,
   getStockValue,
-  isLowStock,
+  needsAttention,
   sortAdminProducts,
 } from '../lib/adminInventory'
 import {
@@ -60,6 +60,7 @@ function AdminPage() {
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [visibilityFilter, setVisibilityFilter] = useState('all')
+  const [attentionOnly, setAttentionOnly] = useState(false)
   const [sortKey, setSortKey] = useState('newest')
   const [visibleCount, setVisibleCount] = useState(PRODUCTS_PAGE_SIZE)
 
@@ -494,13 +495,13 @@ function AdminPage() {
     setCategoryFilter('all')
     setStatusFilter('all')
     setVisibilityFilter('all')
+    setAttentionOnly(false)
     setVisibleCount(PRODUCTS_PAGE_SIZE)
   }
 
-  function handleLowStockTile() {
-    changeStatusFilter(
-      statusFilter === LOW_STOCK_FILTER ? 'all' : LOW_STOCK_FILTER
-    )
+  function handleAttentionTile() {
+    setAttentionOnly((isOn) => !isOn)
+    setVisibleCount(PRODUCTS_PAGE_SIZE)
   }
 
   const filteredProducts = products.filter((product) => {
@@ -526,9 +527,7 @@ function AdminPage() {
 
     const matchesStatus =
       statusFilter === 'all' ||
-      (statusFilter === LOW_STOCK_FILTER
-        ? isLowStock(product)
-        : getEffectiveInventoryStatus(product) === statusFilter)
+      getEffectiveInventoryStatus(product) === statusFilter
 
     const matchesVisibility =
       visibilityFilter === 'all' ||
@@ -541,11 +540,15 @@ function AdminPage() {
         !product.published
       )
 
+    const matchesAttention =
+      !attentionOnly || needsAttention(product)
+
     return (
       matchesSearch &&
       matchesCategory &&
       matchesStatus &&
-      matchesVisibility
+      matchesVisibility &&
+      matchesAttention
     )
   })
 
@@ -557,7 +560,8 @@ function AdminPage() {
     searchQuery.trim() !== '' ||
     categoryFilter !== 'all' ||
     statusFilter !== 'all' ||
-    visibilityFilter !== 'all'
+    visibilityFilter !== 'all' ||
+    attentionOnly
 
   if (checkingSession) {
     return (
@@ -640,8 +644,12 @@ function AdminPage() {
 
   const stockValue = getStockValue(products)
   const reservations = getReservationSummary(products)
-  const lowStockCount = products.filter(isLowStock).length
-  const lowStockActive = statusFilter === LOW_STOCK_FILTER
+  const attention = getAttentionSummary(products)
+  const attentionParts = [
+    attention.noPhoto > 0 && `${attention.noPhoto} no photo`,
+    attention.noPrice > 0 && `${attention.noPrice} no price`,
+    attention.unpublished > 0 && `${attention.unpublished} unpublished`,
+  ].filter(Boolean)
   const monthLabel = getManilaMonthLabel()
 
   return (
@@ -744,22 +752,32 @@ function AdminPage() {
 
         <button
           type="button"
-          className={`admin-stat admin-stat-button${lowStockActive ? ' active' : ''}`}
-          aria-pressed={lowStockActive}
+          className={`admin-stat admin-stat-button${attentionOnly ? ' active' : ''}`}
+          aria-pressed={attentionOnly}
           disabled={productsLoading}
-          onClick={handleLowStockTile}
+          onClick={handleAttentionTile}
         >
-          <span>Low stock</span>
+          <span>Needs attention</span>
 
           <strong>
             {productsLoading
               ? '…'
-              : `${lowStockCount} ${lowStockCount === 1 ? 'item' : 'items'}`}
+              : `${attention.count} ${attention.count === 1 ? 'product' : 'products'}`}
           </strong>
 
           <small>
-            {lowStockActive ? 'Showing only these · tap to clear' : '1 left · tap to show'}
+            {productsLoading
+              ? 'Loading…'
+              : attention.count === 0
+                ? 'All have a photo and a price, and are published'
+                : attentionParts.join(' · ')}
           </small>
+
+          {!productsLoading && attention.count > 0 && (
+            <small className="admin-stat-hint">
+              {attentionOnly ? 'Showing only these · tap to clear' : 'Tap to show them'}
+            </small>
+          )}
         </button>
       </section>
 
@@ -843,10 +861,6 @@ function AdminPage() {
 
               <option value="available">
                 Available
-              </option>
-
-              <option value={LOW_STOCK_FILTER}>
-                Low stock (1 left)
               </option>
 
               <option value="reserved">
