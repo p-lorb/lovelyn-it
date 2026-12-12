@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { inventoryStateIsValid } from '../lib/inventory'
 import { sortCategories } from '../lib/categories'
+import { compressImage } from '../lib/compressImage'
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024
 
@@ -235,7 +236,9 @@ function AdminAddProductPage() {
     setCoverPreviewUrl(URL.createObjectURL(file))
   }
 
-  async function uploadCoverPhoto(productId, file) {
+  async function uploadCoverPhoto(productId, selectedFile) {
+    const file = await compressImage(selectedFile)
+
     const imagePath =
       `products/${productId}/cover/` +
       `${Date.now()}.${getFileExtension(file)}`

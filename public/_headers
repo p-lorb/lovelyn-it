@@ -1,0 +1,5 @@
+# Cloudflare Pages response headers.
+# Vite puts content-hashed JS, CSS and font files in /assets/, so their
+# names change whenever their content changes: safe to cache for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -10,6 +10,7 @@ import {
   getProductImageUrl,
   getUniqueImageFiles,
 } from '../lib/productImages'
+import { compressImage } from '../lib/compressImage'
 import './AdminEditProductPage.css'
 import VariantManager from '../components/VariantManager'
 import RecordSaleDialog from '../components/RecordSaleDialog'
@@ -395,8 +396,11 @@ function AdminEditProductPage() {
 
     setImageSaving(true)
 
+    const uploadFile =
+      await compressImage(selectedImage)
+
     const extension =
-      getFileExtension(selectedImage)
+      getFileExtension(uploadFile)
 
     const newImagePath =
       `products/${product.id}/cover/` +
@@ -408,11 +412,11 @@ function AdminEditProductPage() {
         .from('product-images')
         .upload(
           newImagePath,
-          selectedImage,
+          uploadFile,
           {
             cacheControl: '31536000',
             contentType:
-              selectedImage.type,
+              uploadFile.type,
             upsert: false,
           }
         )
@@ -742,8 +746,11 @@ function AdminEditProductPage() {
       selectedGalleryFiles.length;
       index += 1
     ) {
-      const file =
+      const selectedFile =
         selectedGalleryFiles[index]
+
+      const file =
+        await compressImage(selectedFile)
 
       const extension =
         getFileExtension(file)
@@ -780,7 +787,7 @@ function AdminEditProductPage() {
         )
 
         setErrorMessage(
-          `Could not upload ${file.name}. Any photos uploaded before it were kept.`
+          `Could not upload ${selectedFile.name}. Any photos uploaded before it were kept.`
         )
 
         break

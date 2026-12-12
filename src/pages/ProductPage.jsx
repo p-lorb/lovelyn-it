@@ -431,6 +431,8 @@ function ProductPage() {
                   className="product-detail-photo"
                   decoding="async"
                   fetchPriority="high"
+                  width="1200"
+                  height="1200"
                 />
               ) : (
                 <span>

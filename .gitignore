@@ -27,3 +27,5 @@ dist-ssr
 .env
 .env.*
 !.env.example
+# Local originals and reports from scripts/compress-storage-images.mjs
+image-backups/

@@ -924,6 +924,10 @@ function AdminPage() {
                             <img
                               src={imageUrl}
                               alt={product.name}
+                              loading="lazy"
+                              decoding="async"
+                              width="120"
+                              height="120"
                             />
                           ) : (
                             <span>

@@ -353,6 +353,10 @@ function App() {
                     src={getProductImageUrl(product.image_path)}
                     alt={product.name}
                     loading={index === 0 ? 'eager' : 'lazy'}
+                    fetchPriority={index === 0 ? 'high' : 'auto'}
+                    decoding="async"
+                    width="600"
+                    height="600"
                   />
 
                   <span>
