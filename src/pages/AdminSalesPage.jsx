@@ -9,6 +9,7 @@ import {
   getSaleTotal,
   getSalesExportFileName,
   getSalesThisMonth,
+  getSoldViaLabel,
   summarizeSales,
 } from '../lib/sales'
 
@@ -183,6 +184,7 @@ function AdminSalesPage() {
                     <th scope="col" className="admin-sales-num">Qty</th>
                     <th scope="col" className="admin-sales-num">Price/unit</th>
                     <th scope="col" className="admin-sales-num">Total</th>
+                    <th scope="col">Sold via</th>
                     <th scope="col">Note</th>
                   </tr>
                 </thead>
@@ -202,6 +204,9 @@ function AdminSalesPage() {
                       </td>
                       <td className="admin-sales-num admin-sales-total">
                         {formatPeso(getSaleTotal(sale), { cents: true })}
+                      </td>
+                      <td className="admin-sales-channel">
+                        {getSoldViaLabel(sale.sold_via) || '—'}
                       </td>
                       <td className="admin-sales-note">{sale.note || '—'}</td>
                     </tr>

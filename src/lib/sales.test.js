@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   SALES_CSV_COLUMNS,
+  SOLD_VIA_OPTIONS,
+  getSoldViaLabel,
   buildSalesCsv,
   formatManilaDateTime,
   formatPeso,
@@ -70,6 +72,17 @@ test('buildSalesCsv writes a BOM, a header and one row per sale', () => {
       unit_price: '250.00',
       used_reserved_stock: true,
       note: 'Paid via GCash, picked up',
+      sold_via: 'in_person',
+    },
+    {
+      sold_at: '2026-12-01T01:00:00+00:00',
+      product_name: 'Older sale',
+      variant_label: 'M',
+      quantity: 1,
+      unit_price: 100,
+      used_reserved_stock: false,
+      note: null,
+      sold_via: null,
     },
   ])
 
@@ -80,10 +93,37 @@ test('buildSalesCsv writes a BOM, a header and one row per sale', () => {
   assert.equal(lines[0], SALES_CSV_COLUMNS.join(','))
   assert.equal(
     lines[1],
-    '2026-12-12 17:00,Feelin Fresh Round Tote Bag,,2,250,500,Yes,"Paid via GCash, picked up"'
+    '2026-12-12 17:00,Feelin Fresh Round Tote Bag,,2,250,500,In person,Yes,"Paid via GCash, picked up"'
   )
-  assert.equal(lines[2], '')
-  assert.equal(lines.length, 3)
+  // A sale recorded before Sold via existed leaves that cell empty.
+  assert.equal(lines[2], '2026-12-01 09:00,Older sale,M,1,100,100,,No,')
+  assert.equal(lines[3], '')
+  assert.equal(lines.length, 4)
+})
+
+test('getSoldViaLabel names each channel and leaves unknown ones blank', () => {
+  assert.equal(getSoldViaLabel('marketplace'), 'Marketplace')
+  assert.equal(getSoldViaLabel('in_person'), 'In person')
+  assert.equal(getSoldViaLabel(null), '')
+  assert.equal(getSoldViaLabel('tiktok'), '')
+})
+
+test('SOLD_VIA_OPTIONS matches the database check constraint', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const sql = await readFile(
+    new URL(
+      '../../supabase/migrations/202612130001_sales_sold_via.sql',
+      import.meta.url
+    ),
+    'utf8'
+  )
+  const constraint = sql.match(/check \(sold_via in \(([^)]*)\)\)/)
+
+  assert.ok(constraint, 'constraint not found in the migration')
+  assert.deepEqual(
+    constraint[1].split(',').map((value) => value.trim().replace(/'/g, '')),
+    SOLD_VIA_OPTIONS.map((option) => option.value)
+  )
 })
 
 test('getManilaMonthStart returns midnight on the 1st, Manila time', () => {

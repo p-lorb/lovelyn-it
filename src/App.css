@@ -2217,7 +2217,7 @@
 
 .admin-sales-page { width: min(1100px, 92%); margin: 0 auto; padding: 2.5rem 0 5rem; }
 .admin-sales-table-wrap { overflow-x: auto; border: 1px solid rgba(62, 91, 62, 0.18); border-radius: 8px; background: #FFFDF8; }
-.admin-sales-table { width: 100%; min-width: 760px; border-collapse: collapse; text-align: left; }
+.admin-sales-table { width: 100%; min-width: 860px; border-collapse: collapse; text-align: left; }
 .admin-sales-table th,
 .admin-sales-table td { padding: 0.8rem; border-bottom: 1px solid rgba(62, 91, 62, 0.12); font-size: 0.84rem; vertical-align: top; }
 .admin-sales-table th { color: #3E5B3E; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -4198,4 +4198,8 @@
   max-width: 260px;
   color: #66635A;
   overflow-wrap: anywhere;
+}
+
+.admin-sales-table td.admin-sales-channel {
+  white-space: nowrap;
 }

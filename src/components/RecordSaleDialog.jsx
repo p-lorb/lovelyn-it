@@ -5,6 +5,7 @@ import {
   getAvailableQuantity,
   getReservedQuantity,
 } from '../lib/inventory'
+import { SOLD_VIA_OPTIONS } from '../lib/sales'
 
 function RecordSaleDialog({ product, onClose, onRecorded }) {
   const [variants, setVariants] = useState([])
@@ -17,6 +18,7 @@ function RecordSaleDialog({ product, onClose, onRecorded }) {
   )
   const [variantId, setVariantId] = useState('')
   const [note, setNote] = useState('')
+  const [soldVia, setSoldVia] = useState('')
   const [useReservedStock, setUseReservedStock] = useState(false)
   const [saving, setSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -86,14 +88,22 @@ function RecordSaleDialog({ product, onClose, onRecorded }) {
 
     setSaving(true)
 
-    const { data, error } = await supabase.rpc('record_sale', {
+    const saleParams = {
       p_product_id: product.id,
       p_quantity: parsedQuantity,
       p_unit_price: parsedPrice,
       p_variant_id: product.has_variants ? variantId : null,
       p_note: note,
       p_use_reserved_stock: useReservedStock,
-    })
+    }
+
+    // Sent only when chosen: a sale without a channel then works with or
+    // without the Sold via migration applied.
+    if (soldVia) {
+      saleParams.p_sold_via = soldVia
+    }
+
+    const { data, error } = await supabase.rpc('record_sale', saleParams)
 
     if (error) {
       console.error('Record sale error:', error)
@@ -184,6 +194,23 @@ function RecordSaleDialog({ product, onClose, onRecorded }) {
               />
             </label>
           </div>
+
+          <label>
+            Sold via <span>(optional)</span>
+            <select
+              value={soldVia}
+              onChange={(event) => setSoldVia(event.target.value)}
+              disabled={saving}
+            >
+              <option value="">Not specified</option>
+
+              {SOLD_VIA_OPTIONS.map((option) => (
+                <option value={option.value} key={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
 
           {reservedQuantity > 0 && (
             <label className="admin-dialog-check">

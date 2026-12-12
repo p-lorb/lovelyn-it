@@ -37,6 +37,21 @@ export function summarizeSales(sales) {
   )
 }
 
+// Must match the sales_sold_via_check constraint in
+// supabase/migrations/202612130001_sales_sold_via.sql.
+export const SOLD_VIA_OPTIONS = [
+  { value: 'marketplace', label: 'Marketplace' },
+  { value: 'messenger', label: 'Messenger' },
+  { value: 'in_person', label: 'In person' },
+  { value: 'other', label: 'Other' },
+]
+
+export function getSoldViaLabel(value) {
+  return (
+    SOLD_VIA_OPTIONS.find((option) => option.value === value)?.label ?? ''
+  )
+}
+
 // Sales recorded on or after the start of the current Manila month.
 export function getSalesThisMonth(sales, now = new Date()) {
   const monthStart = getManilaMonthStart(now).getTime()
@@ -98,6 +113,7 @@ export const SALES_CSV_COLUMNS = [
   'Qty',
   'Unit price (PHP)',
   'Total (PHP)',
+  'Sold via',
   'Used reserved stock',
   'Note',
 ]
@@ -114,6 +130,7 @@ export function getSalesCsvRow(sale) {
     Number(sale.quantity ?? 0),
     roundCents(Number(sale.unit_price ?? 0)),
     roundCents(getSaleTotal(sale)),
+    getSoldViaLabel(sale.sold_via),
     sale.used_reserved_stock ? 'Yes' : 'No',
     sale.note ?? '',
   ]
