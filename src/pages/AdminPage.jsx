@@ -695,7 +695,7 @@ function AdminPage() {
       </header>
 
       <section className="admin-stats" aria-label="Store summary">
-        <div className="admin-stat">
+        <Link to="/admin/sales" className="admin-stat admin-stat-link">
           <span>Sales in {monthLabel}</span>
 
           <strong>
@@ -712,8 +712,9 @@ function AdminPage() {
               : monthSales
                 ? `${monthSales.count} ${monthSales.count === 1 ? 'sale' : 'sales'} · ${monthSales.units} ${monthSales.units === 1 ? 'unit' : 'units'}`
                 : 'Loading…'}
+            <span className="admin-stat-link-cta">View sales →</span>
           </small>
-        </div>
+        </Link>
 
         <div className="admin-stat">
           <span>Stock value</span>

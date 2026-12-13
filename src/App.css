@@ -3745,6 +3745,39 @@
   cursor: default;
 }
 
+/* A tile that links to another page: same look as the other tiles. */
+.admin-stat-link {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.admin-stat-link:hover,
+.admin-stat-link:focus-visible {
+  border-color: #B5502C;
+  background-color: #F3E7D8;
+}
+
+.admin-stat-link:focus-visible {
+  outline: 2px solid #3E5B3E;
+  outline-offset: 2px;
+}
+
+/* .admin-stat span is the tile's label style; reset it for the link text. */
+.admin-stat small .admin-stat-link-cta {
+  display: block;
+  margin: 0.2rem 0 0;
+  color: #B5502C;
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.admin-stat-link:hover .admin-stat-link-cta,
+.admin-stat-link:focus-visible .admin-stat-link-cta {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 @media (max-width: 650px) {
   .admin-stat {
     padding: 0.9rem;
