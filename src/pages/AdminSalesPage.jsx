@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import {
+  ALL_TIME,
   STORE_TIME_ZONE,
   buildSalesCsv,
+  describeMonthComparison,
   formatPeso,
-  getManilaMonthLabel,
+  getPeriodLabel,
   getSaleTotal,
   getSalesExportFileName,
-  getSalesThisMonth,
+  getSalesInPeriod,
   getSoldViaLabel,
   summarizeSales,
   summarizeSalesByMonth,
+  summarizeSoldVia,
 } from '../lib/sales'
 
 // Supabase returns at most 1,000 rows per request, so sales are read in
@@ -55,19 +58,13 @@ function downloadCsv(fileName, csv) {
   URL.revokeObjectURL(url)
 }
 
-function describeSummary(summary) {
-  return (
-    `${summary.count} ${summary.count === 1 ? 'sale' : 'sales'} · ` +
-    `${summary.units} ${summary.units === 1 ? 'unit' : 'units'}`
-  )
-}
-
 function AdminSalesPage() {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
   const [sales, setSales] = useState([])
   const [errorMessage, setErrorMessage] = useState('')
   const [exportMessage, setExportMessage] = useState('')
+  const [selectedPeriod, setSelectedPeriod] = useState(ALL_TIME)
 
   useEffect(() => {
     async function loadSales() {
@@ -95,13 +92,30 @@ function AdminSalesPage() {
     loadSales()
   }, [])
 
-  function handleExport() {
-    const fileName = getSalesExportFileName()
+  const monthRows = summarizeSalesByMonth(sales)
+  // A month is only offered while it has sales; otherwise show all time.
+  const period = monthRows.some((row) => row.key === selectedPeriod)
+    ? selectedPeriod
+    : ALL_TIME
+  const periodLabel = getPeriodLabel(period)
+  const periodSales = getSalesInPeriod(sales, period)
+  const periodSummary = summarizeSales(periodSales)
+  const comparison =
+    period === ALL_TIME ? null : describeMonthComparison(sales, period)
+  const soldViaSummary = summarizeSoldVia(periodSales)
 
-    downloadCsv(fileName, buildSalesCsv(sales))
+  function selectPeriod(nextPeriod) {
+    setSelectedPeriod(nextPeriod)
+    setExportMessage('')
+  }
+
+  function handleExport() {
+    const fileName = getSalesExportFileName(new Date(), period)
+
+    downloadCsv(fileName, buildSalesCsv(periodSales))
     setExportMessage(
-      `Downloaded ${fileName} with ${sales.length} ${
-        sales.length === 1 ? 'sale' : 'sales'
+      `Downloaded ${fileName} with ${periodSales.length} ${
+        periodSales.length === 1 ? 'sale' : 'sales'
       }.`
     )
   }
@@ -118,10 +132,6 @@ function AdminSalesPage() {
       </main>
     )
   }
-
-  const monthSummary = summarizeSales(getSalesThisMonth(sales))
-  const allTimeSummary = summarizeSales(sales)
-  const monthRows = summarizeSalesByMonth(sales)
 
   return (
     <main className="admin-sales-page">
@@ -141,10 +151,10 @@ function AdminSalesPage() {
           <button
             type="button"
             className="admin-action-button admin-action-button-secondary"
-            disabled={sales.length === 0}
+            disabled={periodSales.length === 0}
             onClick={handleExport}
           >
-            Export CSV
+            Export {period === ALL_TIME ? 'all time' : periodLabel}
           </button>
         )}
       </header>
@@ -153,18 +163,51 @@ function AdminSalesPage() {
         <p className="admin-edit-error" role="alert">{errorMessage}</p>
       ) : (
         <>
-          <section className="admin-stats admin-stats-two" aria-label="Sales totals">
+          <div className="admin-sales-period">
+            <label htmlFor="admin-sales-period-select">Period</label>
+            <select
+              id="admin-sales-period-select"
+              value={period}
+              onChange={(event) => selectPeriod(event.target.value)}
+            >
+              <option value={ALL_TIME}>All time</option>
+              {monthRows.map((row) => (
+                <option key={row.key} value={row.key}>{row.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <section
+            className="admin-stats admin-stats-three"
+            aria-label={`Sales totals: ${periodLabel}`}
+          >
             <div className="admin-stat">
-              <span>This month ({getManilaMonthLabel()})</span>
-              <strong>{formatPeso(monthSummary.total)}</strong>
-              <small>{describeSummary(monthSummary)}</small>
+              <span>Revenue</span>
+              <strong>{formatPeso(periodSummary.total)}</strong>
+              {comparison && (
+                <small
+                  className={`admin-sales-comparison admin-sales-comparison-${comparison.direction}`}
+                >
+                  {comparison.text}
+                </small>
+              )}
             </div>
             <div className="admin-stat">
-              <span>All time</span>
-              <strong>{formatPeso(allTimeSummary.total)}</strong>
-              <small>{describeSummary(allTimeSummary)}</small>
+              <span>Sales</span>
+              <strong>{periodSummary.count}</strong>
+            </div>
+            <div className="admin-stat">
+              <span>Units</span>
+              <strong>{periodSummary.units}</strong>
             </div>
           </section>
+
+          <p className="admin-sales-channels">
+            <span className="admin-sales-channels-label">Sold via</span>{' '}
+            {soldViaSummary
+              .map((entry) => `${entry.label} ${entry.count}`)
+              .join(' · ')}
+          </p>
 
           {monthRows.length > 0 && (
             <section
@@ -183,16 +226,35 @@ function AdminSalesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {monthRows.map((row) => (
-                      <tr key={row.key}>
-                        <th scope="row">{row.label}</th>
-                        <td className="admin-sales-num">{row.count}</td>
-                        <td className="admin-sales-num">{row.units}</td>
-                        <td className="admin-sales-num admin-sales-total">
-                          {formatPeso(row.total, { cents: true })}
-                        </td>
-                      </tr>
-                    ))}
+                    {monthRows.map((row) => {
+                      const selected = row.key === period
+
+                      return (
+                        // The whole row can be tapped; the month button
+                        // inside it gives keyboard users the same action
+                        // (its click bubbles up to the row).
+                        <tr
+                          key={row.key}
+                          className={selected ? 'selected' : undefined}
+                          onClick={() => selectPeriod(row.key)}
+                        >
+                          <th scope="row">
+                            <button
+                              type="button"
+                              className="admin-sales-month-button"
+                              aria-pressed={selected}
+                            >
+                              {row.label}
+                            </button>
+                          </th>
+                          <td className="admin-sales-num">{row.count}</td>
+                          <td className="admin-sales-num">{row.units}</td>
+                          <td className="admin-sales-num admin-sales-total">
+                            {formatPeso(row.total, { cents: true })}
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -209,46 +271,52 @@ function AdminSalesPage() {
               <span>Use Record sale from a product when a purchase is completed.</span>
             </div>
           ) : (
-            <div className="admin-sales-table-wrap">
-              <table className="admin-sales-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col">Product</th>
-                    <th scope="col">Size</th>
-                    <th scope="col" className="admin-sales-num">Qty</th>
-                    <th scope="col" className="admin-sales-num">Price/unit</th>
-                    <th scope="col" className="admin-sales-num">Total</th>
-                    <th scope="col">Sold via</th>
-                    <th scope="col">Note</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sales.map((sale) => (
-                    <tr key={sale.id}>
-                      <td className="admin-sales-date">
-                        {new Date(sale.sold_at).toLocaleString('en-PH', {
-                          timeZone: STORE_TIME_ZONE,
-                        })}
-                      </td>
-                      <td>{sale.product_name}</td>
-                      <td>{sale.variant_label || '—'}</td>
-                      <td className="admin-sales-num">{sale.quantity}</td>
-                      <td className="admin-sales-num">
-                        {formatPeso(sale.unit_price, { cents: true })}
-                      </td>
-                      <td className="admin-sales-num admin-sales-total">
-                        {formatPeso(getSaleTotal(sale), { cents: true })}
-                      </td>
-                      <td className="admin-sales-channel">
-                        {getSoldViaLabel(sale.sold_via) || '—'}
-                      </td>
-                      <td className="admin-sales-note">{sale.note || '—'}</td>
+            <section
+              className="admin-sales-list"
+              aria-labelledby="admin-sales-list-heading"
+            >
+              <h2 id="admin-sales-list-heading">Sales: {periodLabel}</h2>
+              <div className="admin-sales-table-wrap">
+                <table className="admin-sales-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Product</th>
+                      <th scope="col">Size</th>
+                      <th scope="col" className="admin-sales-num">Qty</th>
+                      <th scope="col" className="admin-sales-num">Price/unit</th>
+                      <th scope="col" className="admin-sales-num">Total</th>
+                      <th scope="col">Sold via</th>
+                      <th scope="col">Note</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {periodSales.map((sale) => (
+                      <tr key={sale.id}>
+                        <td className="admin-sales-date">
+                          {new Date(sale.sold_at).toLocaleString('en-PH', {
+                            timeZone: STORE_TIME_ZONE,
+                          })}
+                        </td>
+                        <td>{sale.product_name}</td>
+                        <td>{sale.variant_label || '—'}</td>
+                        <td className="admin-sales-num">{sale.quantity}</td>
+                        <td className="admin-sales-num">
+                          {formatPeso(sale.unit_price, { cents: true })}
+                        </td>
+                        <td className="admin-sales-num admin-sales-total">
+                          {formatPeso(getSaleTotal(sale), { cents: true })}
+                        </td>
+                        <td className="admin-sales-channel">
+                          {getSoldViaLabel(sale.sold_via) || '—'}
+                        </td>
+                        <td className="admin-sales-note">{sale.note || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           )}
         </>
       )}

@@ -10,9 +10,16 @@ import {
   getManilaMonthStart,
   getManilaMonthLabel,
   getSalesExportFileName,
-  getSalesThisMonth,
+  ALL_TIME,
+  describeMonthComparison,
+  getManilaMonthKey,
+  getMonthLabel,
+  getPeriodLabel,
+  getPreviousMonthKey,
+  getSalesInPeriod,
   summarizeSales,
   summarizeSalesByMonth,
+  summarizeSoldVia,
   toCsvCell,
 } from './sales.js'
 
@@ -39,19 +46,111 @@ test('summarizeSalesByMonth groups by Manila month, newest first', () => {
   assert.deepEqual(summarizeSalesByMonth([]), [])
 })
 
-test('getSalesThisMonth keeps sales from the 1st of the Manila month', () => {
-  const now = new Date('2026-12-13T05:00:00Z')
+test('getManilaMonthKey uses the Manila calendar month', () => {
+  // Dec 1, 00:00 Manila is still Nov 30 in UTC.
+  assert.equal(getManilaMonthKey('2026-11-30T16:00:00Z'), '2026-12')
+  assert.equal(getManilaMonthKey('2026-11-30T15:59:00Z'), '2026-11')
+  assert.equal(getManilaMonthKey('2026-12-31T17:00:00Z'), '2027-01')
+  assert.equal(getManilaMonthKey('not a date'), null)
+})
+
+test('month keys give labels and the previous month', () => {
+  assert.equal(getMonthLabel('2026-12'), 'December 2026')
+  assert.equal(getPreviousMonthKey('2026-12'), '2026-11')
+  assert.equal(getPreviousMonthKey('2026-10'), '2026-09')
+  assert.equal(getPreviousMonthKey('2027-01'), '2026-12')
+  assert.equal(getPeriodLabel(ALL_TIME), 'All time')
+  assert.equal(getPeriodLabel('2026-11'), 'November 2026')
+})
+
+test('getSalesInPeriod keeps the sales of one Manila month', () => {
   const sales = [
-    // Dec 1, 00:00 Manila: counts.
+    // Dec 1, 00:00 Manila: December.
     { id: 'a', sold_at: '2026-11-30T16:00:00Z' },
-    // Nov 30, 23:59 Manila: last month.
+    // Nov 30, 23:59 Manila: November.
     { id: 'b', sold_at: '2026-11-30T15:59:00Z' },
     { id: 'c', sold_at: '2026-12-12T09:00:00+00:00' },
+    // December of another year is not this December.
+    { id: 'd', sold_at: '2025-12-12T09:00:00Z' },
+    { id: 'e', sold_at: 'not a date' },
+  ]
+  const ids = (period) =>
+    getSalesInPeriod(sales, period).map((sale) => sale.id)
+
+  assert.deepEqual(ids('2026-12'), ['a', 'c'])
+  assert.deepEqual(ids('2026-11'), ['b'])
+  assert.deepEqual(ids('2026-10'), [])
+  assert.deepEqual(ids(ALL_TIME), ['a', 'b', 'c', 'd', 'e'])
+})
+
+test('describeMonthComparison compares revenue with the month before', () => {
+  const sales = [
+    { sold_at: '2026-12-05T04:00:00Z', quantity: 2, unit_price: 500 },
+    { sold_at: '2026-11-30T16:30:00Z', quantity: 1, unit_price: 250 },
+    { sold_at: '2026-11-10T04:00:00Z', quantity: 1, unit_price: 750 },
+    { sold_at: '2026-10-10T04:00:00Z', quantity: 1, unit_price: 1000.5 },
   ]
 
+  assert.deepEqual(describeMonthComparison(sales, '2026-12'), {
+    text: '+₱500 vs November',
+    direction: 'up',
+  })
+  assert.deepEqual(describeMonthComparison(sales, '2026-11'), {
+    text: '-₱250.5 vs October',
+    direction: 'down',
+  })
+  assert.deepEqual(describeMonthComparison(sales, '2026-10'), {
+    text: 'No sales in September',
+    direction: 'none',
+  })
+})
+
+test('describeMonthComparison handles a tie and the turn of the year', () => {
+  const sales = [
+    { sold_at: '2026-12-05T04:00:00Z', quantity: 1, unit_price: 0.1 },
+    { sold_at: '2026-12-06T04:00:00Z', quantity: 1, unit_price: 0.2 },
+    { sold_at: '2027-01-05T04:00:00Z', quantity: 1, unit_price: 0.3 },
+  ]
+
+  assert.deepEqual(describeMonthComparison(sales, '2027-01'), {
+    text: 'Same as December 2026',
+    direction: 'same',
+  })
+  assert.equal(
+    describeMonthComparison([], '2027-01').text,
+    'No sales in December 2026'
+  )
+})
+
+test('summarizeSoldVia counts sales per channel and hides empty ones', () => {
+  const summary = summarizeSoldVia([
+    { sold_via: 'marketplace', quantity: 3 },
+    { sold_via: 'in_person' },
+    { sold_via: 'marketplace' },
+    { sold_via: null },
+    { sold_via: 'unknown' },
+  ])
+
   assert.deepEqual(
-    getSalesThisMonth(sales, now).map((sale) => sale.id),
-    ['a', 'c']
+    summary.map(({ label, count }) => [label, count]),
+    [
+      ['Marketplace', 2],
+      ['In person', 1],
+      ['Not specified', 2],
+    ]
+  )
+})
+
+test('summarizeSoldVia lists every channel at zero when there are no sales', () => {
+  assert.deepEqual(
+    summarizeSoldVia([]).map(({ label, count }) => [label, count]),
+    [
+      ['Marketplace', 0],
+      ['Messenger', 0],
+      ['In person', 0],
+      ['Other', 0],
+      ['Not specified', 0],
+    ]
   )
 })
 
@@ -65,6 +164,14 @@ test('getSalesExportFileName uses the Manila date', () => {
   assert.equal(
     getSalesExportFileName(new Date('2026-12-13T17:00:00Z')),
     'lovelyn-it-sales-2026-12-14.csv'
+  )
+  assert.equal(
+    getSalesExportFileName(new Date('2026-12-13T17:00:00Z'), ALL_TIME),
+    'lovelyn-it-sales-2026-12-14.csv'
+  )
+  assert.equal(
+    getSalesExportFileName(new Date('2026-12-13T17:00:00Z'), '2026-11'),
+    'lovelyn-it-sales-2026-11.csv'
   )
 })
 

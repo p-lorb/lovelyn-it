@@ -4091,8 +4091,9 @@
   margin-bottom: 1.5rem;
 }
 
-.admin-stats.admin-stats-two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.admin-stats.admin-stats-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 0.9rem;
 }
 
 @media (max-width: 650px) {
@@ -4102,8 +4103,82 @@
 }
 
 @media (max-width: 380px) {
-  .admin-stats.admin-stats-two {
+  .admin-stats.admin-stats-three {
     grid-template-columns: 1fr;
+  }
+}
+
+/* SALES PAGE: period picker, comparison and Sold via line.
+   Solid colors, text and background set together, so dark-mode browser
+   extensions can recolor them cleanly. */
+
+.admin-sales-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+
+.admin-sales-period label {
+  color: #2F4A2F;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.admin-sales-period select {
+  min-width: 13rem;
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #A9B79C;
+  border-radius: 8px;
+  background-color: #FFFDF8;
+  color: #2E2A22;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-sales-period select:focus-visible {
+  outline: 2px solid #3E5B3E;
+  outline-offset: 2px;
+}
+
+.admin-stat small.admin-sales-comparison {
+  font-weight: 700;
+}
+
+.admin-stat small.admin-sales-comparison-up {
+  color: #2F6B34;
+}
+
+.admin-stat small.admin-sales-comparison-down {
+  color: #A2401E;
+}
+
+.admin-sales-channels {
+  margin: 0 0 2rem;
+  color: #2E2A22;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.admin-sales-channels-label {
+  color: #66635A;
+  font-weight: 800;
+}
+
+.admin-sales-list h2 {
+  margin: 0 0 0.75rem;
+  color: #2F4A2F;
+  font-size: 1.15rem;
+}
+
+@media (max-width: 650px) {
+  .admin-sales-period select {
+    flex: 1;
+    min-width: 0;
   }
 }
 
@@ -4241,4 +4316,62 @@
 
 .admin-sales-table-months tbody tr:last-child th {
   border-bottom: 0;
+}
+
+/* Compact rows; the month button keeps a 44px tap target on phones. */
+.admin-sales-table-months th,
+.admin-sales-table-months td {
+  padding: 0.35rem 0.8rem;
+  vertical-align: middle;
+}
+
+.admin-sales-table-months tbody tr {
+  cursor: pointer;
+}
+
+.admin-sales-month-button {
+  min-height: 32px;
+  margin-left: -0.4rem;
+  padding: 0.2rem 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  color: #2E2A22;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-sales-month-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.admin-sales-month-button:focus-visible {
+  outline: 2px solid #3E5B3E;
+  outline-offset: 1px;
+}
+
+.admin-sales-table-months tbody tr.selected th,
+.admin-sales-table-months tbody tr.selected td {
+  background-color: #F3E1D6;
+  color: #7A2F14;
+}
+
+.admin-sales-table-months tbody tr.selected th {
+  box-shadow: inset 4px 0 0 #B5502C;
+}
+
+.admin-sales-table-months tbody tr.selected .admin-sales-month-button {
+  color: #7A2F14;
+  font-weight: 800;
+}
+
+@media (max-width: 650px) {
+  .admin-sales-month-button {
+    min-height: 44px;
+  }
 }
