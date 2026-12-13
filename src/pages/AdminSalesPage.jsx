@@ -11,6 +11,7 @@ import {
   getSalesThisMonth,
   getSoldViaLabel,
   summarizeSales,
+  summarizeSalesByMonth,
 } from '../lib/sales'
 
 // Supabase returns at most 1,000 rows per request, so sales are read in
@@ -120,6 +121,7 @@ function AdminSalesPage() {
 
   const monthSummary = summarizeSales(getSalesThisMonth(sales))
   const allTimeSummary = summarizeSales(sales)
+  const monthRows = summarizeSalesByMonth(sales)
 
   return (
     <main className="admin-sales-page">
@@ -163,6 +165,39 @@ function AdminSalesPage() {
               <small>{describeSummary(allTimeSummary)}</small>
             </div>
           </section>
+
+          {monthRows.length > 0 && (
+            <section
+              className="admin-sales-months"
+              aria-labelledby="admin-sales-months-heading"
+            >
+              <h2 id="admin-sales-months-heading">By month</h2>
+              <div className="admin-sales-table-wrap">
+                <table className="admin-sales-table admin-sales-table-months">
+                  <thead>
+                    <tr>
+                      <th scope="col">Month</th>
+                      <th scope="col" className="admin-sales-num">Sales</th>
+                      <th scope="col" className="admin-sales-num">Units</th>
+                      <th scope="col" className="admin-sales-num">Revenue</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {monthRows.map((row) => (
+                      <tr key={row.key}>
+                        <th scope="row">{row.label}</th>
+                        <td className="admin-sales-num">{row.count}</td>
+                        <td className="admin-sales-num">{row.units}</td>
+                        <td className="admin-sales-num admin-sales-total">
+                          {formatPeso(row.total, { cents: true })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           {exportMessage && (
             <p className="admin-message" role="status">{exportMessage}</p>

@@ -12,8 +12,32 @@ import {
   getSalesExportFileName,
   getSalesThisMonth,
   summarizeSales,
+  summarizeSalesByMonth,
   toCsvCell,
 } from './sales.js'
+
+test('summarizeSalesByMonth groups by Manila month, newest first', () => {
+  const rows = summarizeSalesByMonth([
+    // Dec 1, 00:30 Manila (still Nov 30 in UTC): December.
+    { sold_at: '2026-11-30T16:30:00Z', quantity: 2, unit_price: '250.00' },
+    // Nov 30, 23:59 Manila: November.
+    { sold_at: '2026-11-30T15:59:00Z', quantity: 1, unit_price: 99.5 },
+    { sold_at: '2026-12-12T09:00:00+00:00', quantity: 1, unit_price: 100 },
+    // Jan 1, 2027 in Manila while UTC is still in 2026.
+    { sold_at: '2026-12-31T17:00:00Z', quantity: 3, unit_price: 10 },
+    // An older year sorts after the newer months.
+    { sold_at: '2025-12-15T04:00:00Z', quantity: 1, unit_price: 50 },
+    { sold_at: 'not a date', quantity: 9, unit_price: 9 },
+  ])
+
+  assert.deepEqual(rows, [
+    { key: '2027-01', label: 'January 2027', count: 1, units: 3, total: 30 },
+    { key: '2026-12', label: 'December 2026', count: 2, units: 3, total: 600 },
+    { key: '2026-11', label: 'November 2026', count: 1, units: 1, total: 99.5 },
+    { key: '2025-12', label: 'December 2025', count: 1, units: 1, total: 50 },
+  ])
+  assert.deepEqual(summarizeSalesByMonth([]), [])
+})
 
 test('getSalesThisMonth keeps sales from the 1st of the Manila month', () => {
   const now = new Date('2026-12-13T05:00:00Z')

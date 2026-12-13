@@ -63,6 +63,45 @@ function pad(value) {
   return String(value).padStart(2, '0')
 }
 
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+
+// One row per Manila calendar month that has sales, newest first:
+// { key: '2026-12', label: 'December 2026', count, units, total }.
+// Sales with an unreadable date are left out.
+export function summarizeSalesByMonth(sales) {
+  const months = new Map()
+
+  for (const sale of sales) {
+    const time = Date.parse(sale.sold_at)
+
+    if (Number.isNaN(time)) {
+      continue
+    }
+
+    const manila = new Date(time + MANILA_OFFSET_MS)
+    const year = manila.getUTCFullYear()
+    const month = manila.getUTCMonth()
+    const key = `${year}-${pad(month + 1)}`
+    const row = months.get(key) ?? {
+      key,
+      label: `${MONTH_NAMES[month]} ${year}`,
+      count: 0,
+      units: 0,
+      total: 0,
+    }
+
+    row.count += 1
+    row.units += Number(sale.quantity ?? 0)
+    row.total += getSaleTotal(sale)
+    months.set(key, row)
+  }
+
+  return [...months.values()].sort((a, b) => b.key.localeCompare(a.key))
+}
+
 // "2026-12-13 14:05" in Manila time: sortable, and read the same by Excel
 // and Google Sheets on any device.
 export function formatManilaDateTime(value) {

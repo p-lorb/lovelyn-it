@@ -4203,3 +4203,42 @@
 .admin-sales-table td.admin-sales-channel {
   white-space: nowrap;
 }
+
+/* SALES BY MONTH */
+
+.admin-sales-months {
+  max-width: 640px;
+  margin-bottom: 2.5rem;
+}
+
+.admin-sales-months h2 {
+  margin: 0 0 0.75rem;
+  color: #2F4A2F;
+  font-size: 1.15rem;
+}
+
+.admin-sales-table.admin-sales-table-months {
+  min-width: 0;
+}
+
+.admin-sales-table-months tbody th {
+  background-color: inherit;
+  color: #2E2A22;
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.admin-sales-table-months tbody tr:nth-child(even) th {
+  background-color: #F8F3E7;
+}
+
+.admin-sales-table-months tbody tr:hover th {
+  background-color: #EEF2E8;
+}
+
+.admin-sales-table-months tbody tr:last-child th {
+  border-bottom: 0;
+}
