@@ -33,3 +33,6 @@ image-backups/
 # Cloudflare wrangler: local Pages Functions variables and state
 .dev.vars
 .wrangler/
+
+# Personal notes, kept local
+docs/future-ideas.md
