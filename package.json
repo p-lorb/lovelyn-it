@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "images:compress": "node scripts/compress-storage-images.mjs",
+    "images:delete-originals": "node scripts/delete-original-images.mjs",
     "preview:pages": "npm run build && wrangler pages dev dist --compatibility-date=2026-12-01"
   },
   "dependencies": {
